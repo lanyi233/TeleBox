@@ -4,7 +4,7 @@ import { Api } from "teleproto";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import path from "path";
 import { getGlobalClient } from "@utils/runtimeManager";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import {
   getCurrentGenerationContext,
   isRuntimeTransitioning,
@@ -80,7 +80,7 @@ let lastGcAt = 0;
 let lastSample: ReturnType<typeof getMemoryUsage> | null = null;
 
 async function initHealthConfig() {
-  const db = await JSONFilePreset<HealthConfig>(healthConfigPath, { ...DEFAULT_CONFIG });
+  const db = await openStore<HealthConfig>(healthConfigPath, { ...DEFAULT_CONFIG });
   // Migrate missing fields from reload-era configs
   let dirty = false;
   for (const [k, v] of Object.entries(DEFAULT_CONFIG) as [keyof HealthConfig, HealthConfig[keyof HealthConfig]][]) {
@@ -344,6 +344,20 @@ async function healthMonitorTask() {
       return;
     }
 
+    // Recheck after GC before any busy deferral, notification or reload.
+    // The pre-GC sample alone must not trigger disruptive recovery.
+    tryGlobalGc();
+    const afterGc = getMemoryUsage();
+    lastSample = afterGc;
+    if (collectReasons(config, afterGc).reasons.length === 0) {
+      overThresholdStreak = 0;
+      busyDeferSince = null;
+      console.log(
+        `[Memory] GC 后恢复正常，跳过重载: Heap ${afterGc.heapUsed.toFixed(2)}MB, RSS ${afterGc.rss.toFixed(2)}MB`,
+      );
+      return;
+    }
+
     // Busy tasks: do not abort mid-work
     const busy = getBusyTaskCount();
     if (busy > 0) {
@@ -354,7 +368,6 @@ async function healthMonitorTask() {
         `[Memory] ${busy} 个进行中任务，推迟保护（已推迟 ${(deferredFor / 1000).toFixed(0)}s / 上限 ${(maxDefer / 1000).toFixed(0)}s）`,
       );
       if (deferredFor < maxDefer) {
-        tryGlobalGc();
         return;
       }
       console.warn("[Memory] 忙碌推迟超时，仍继续保护链路（可能打断长任务）");
@@ -371,8 +384,7 @@ async function healthMonitorTask() {
       config.silentEnabled,
     );
 
-    // Soft recover: GC then reloadRuntime
-    tryGlobalGc();
+    // Soft recover: GC was attempted above; memory is still over threshold.
     let reloaded = false;
     try {
       const runtime = await reloadRuntime();
@@ -641,7 +653,7 @@ class MemoryPlugin extends Plugin {
 
   private async initStatusDB(): Promise<void> {
     try {
-      this.statusDb = await JSONFilePreset(this.STATUS_DB_PATH, {
+      this.statusDb = await openStore(this.STATUS_DB_PATH, {
         template: DEFAULT_TEMPLATE,
       });
     } catch (error) {
