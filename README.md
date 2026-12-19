@@ -198,6 +198,15 @@ abstract class Plugin {
 
 </div>
 
+### Docker Compose (推荐)
+```bash
+mkdir telebox && cd telebox && \
+curl -L 'https://github.com/lanyi233/TeleBox/raw/refs/heads/main/docker-compose.yaml' -o docker-compose.yaml && \
+curl -L 'https://github.com/lanyi233/TeleBox/raw/refs/heads/main/tb.sh' -o tb.sh && \
+bash tb.sh
+```
+
+### 直接运行
 ```bash
 git clone https://github.com/TeleBoxOrg/TeleBox.git ~/telebox
 cd ~/telebox && npm install && npm start

@@ -19,7 +19,10 @@ do_logs(){
     docker compose logs -f
 }
 do_update(){
-    docker compose pull && do_restart
+    docker compose pull && \
+    if [ -n "$(docker compose ps --status running -q)" ]; then
+        do_restart
+    fi
 }
 
 case "${1:-}" in
@@ -40,7 +43,7 @@ case "${1:-}" in
         ;;
     login)
         echo ":: 登录完成后按下 Ctrl+C 以退出登录流程"
-        echo ":: 执行 $0 start 启动"
+        echo ":: 执行 $0 start 以启动"
         touch .env config.json 
         mkdir -p plugins assets
         docker compose run -it --rm telebox
