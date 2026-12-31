@@ -3,8 +3,9 @@
  * Properly handles bot lifecycle to avoid 409 Conflict on restart.
  */
 
-import { Telegraf, Markup } from "telegraf";
+import type { Telegraf } from "telegraf";
 import { logger } from "@utils/logger";
+import { htmlEscape } from "@utils/htmlEscape";
 import { readPanelConfig } from "./configStore";
 import { isPanelAdminUser } from "./auth";
 import { getOwnerId } from "./owner";
@@ -14,15 +15,24 @@ let bot: Telegraf | null = null;
 let botTokenRunning = "";
 let launchPromise: Promise<void> | null = null;
 
+let _telegrafMod: typeof import("telegraf") | null = null;
+function getTelegrafModule(): typeof import("telegraf") {
+  return (_telegrafMod ??= require("telegraf"));
+}
+
 /** 暴露当前运行的 Telegraf 实例（供 menuButton 模块按需调用 Bot API）。 */
 export function getTelegrafInstance(): Telegraf | null {
   return bot;
 }
 
-function buildOpenKeyboard(baseUrl: string) {
-  return Markup.inlineKeyboard([
-    [Markup.button.webApp("打开管理面板", webAppUrl(baseUrl))],
-  ]);
+export function buildOpenKeyboard(baseUrl: string) {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "打开管理面板", web_app: { url: webAppUrl(baseUrl) }, hide: false }],
+      ],
+    },
+  };
 }
 
 /**
@@ -103,6 +113,7 @@ export async function startPanelBot(): Promise<void> {
   await stopPanelBot();
 
   const proxyAgent = getProxyAgent();
+  const { Telegraf } = getTelegrafModule();
   const instance = new Telegraf(cfg.botToken, {
     telegram: proxyAgent
         ? {
@@ -135,8 +146,8 @@ export async function startPanelBot(): Promise<void> {
       }
       const name = latest.displayName || "TeleBox Panel";
       await ctx.reply(
-        `🎛️ <b>${escapeHtml(name)}</b>\n` +
-          `你好 ${escapeHtml(ctx.from.first_name || "")}！\n` +
+        `🎛️ <b>${htmlEscape(name)}</b>\n` +
+          `你好 ${htmlEscape(ctx.from.first_name || "")}！\n` +
           `点击下方按钮打开管理面板。`,
         {
           parse_mode: "HTML",
@@ -231,12 +242,4 @@ export async function stopPanelBot(): Promise<void> {
   await new Promise((r) => setTimeout(r, 500));
 
   logger.info("[panel-bot] stopped");
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, '"');
 }
