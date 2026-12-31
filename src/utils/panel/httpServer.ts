@@ -9,6 +9,7 @@ import fs from "fs";
 import path from "path";
 import { URL } from "url";
 import { logger } from "@utils/logger";
+import { sleep } from "@utils/asyncHelpers";
 import { readDisplayVersion } from "@utils/teleboxInfoHelper";
 import { listCommands } from "@utils/pluginManager";
 import {
@@ -211,10 +212,6 @@ function testPort(host: string, port: number): Promise<void> {
     });
     testServer.listen(port, host);
   });
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 /** Persist tunnel URL to config (fire-and-forget with logging) */
@@ -491,7 +488,8 @@ async function routeApi(
     const cfg = await updatePanelConfig(
       body as Parameters<typeof updatePanelConfig>[0],
     );
-    const { applyPanelRuntimeFromConfig } = require("./controller");
+    const { applyPanelRuntimeFromConfig } =
+      require("./panelRuntime") as typeof import("./panelRuntime");
     await applyPanelRuntimeFromConfig();
     const { isTunnelRunning, getTunnelUrl } = require("./cloudflareTunnel");
     return {

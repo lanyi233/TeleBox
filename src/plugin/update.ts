@@ -5,7 +5,10 @@ import { promisify } from "util";
 import { Api } from "teleproto";
 import { npm_install_project_dependencies } from "@utils/npm_install";
 import { getGlobalClient } from "@utils/runtimeManager";
+import { getErrorMessage } from "@utils/errors";
+import { registerStartupHook } from "@utils/startupHooks";
 import { readDisplayVersion } from "@utils/teleboxInfoHelper";
+import { normalizeGithubUrl } from "@utils/tpm/urls";
 import { executeExit, ensureStatusMessage } from "./reload";
 import { updateAllPlugins } from "./tpm";
 import {
@@ -184,12 +187,6 @@ async function findMainBranch(): Promise<{ remote: string; branch: string } | nu
   return null;
 }
 
-function getErrorMessage(error: any): string {
-  if (!error) return "未知错误";
-  const errObj = error as Record<string, unknown>;
-  return (errObj.stderr as string) || (errObj.message as string) || String(error);
-}
-
 // ── Version check ──────────────────────────────────────────────────────
 const EDITION_LABEL = "TeleBox";
 
@@ -223,27 +220,6 @@ function loadPluginDb(): Record<string, PluginRecord> {
     return JSON.parse(fs.readFileSync(dbPath, "utf8")) || {};
   } catch {
     return {};
-  }
-}
-
-function normalizeGithubUrl(input: string): string {
-  try {
-    const parsed = new URL(input);
-    if (parsed.hostname === "github.com") {
-      const parts = parsed.pathname.split("/").filter(Boolean);
-      if (parts.length >= 5 && parts[2] === "blob") {
-        const [owner, repo, , branch, ...rest] = parts;
-        return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rest.join("/")}`;
-      }
-      return input;
-    }
-    if (parsed.hostname === "raw.githubusercontent.com") {
-      parsed.search = "";
-      return parsed.toString();
-    }
-    return input;
-  } catch {
-    return input;
   }
 }
 
@@ -897,5 +873,8 @@ class UpdatePlugin extends Plugin {
     }
   };
 }
+
+registerStartupHook("pending reactions", () => flushPendingReactions());
+registerStartupHook("resume autofix", () => resumeAutofix());
 
 export default new UpdatePlugin();
